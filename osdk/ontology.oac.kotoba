@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isco-3133
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.chemicalplantopscoordination.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isco-3133")
+  (:iri-base "https://itonami.cloud/ns/chemical-plant-ops-coordination#")
+
+  (class :chemical-plant-ops-coordination/ProcessUnit
+    (:extends [:kotoba/Resource])
+    (:implements [:chemical-plant-ops-coordination/DomainGovernedArtifact])
+    (:primary-key :chemical-plant-ops-coordination/entityId)
+    (:required [:chemical-plant-ops-coordination/entityId :chemical-plant-ops-coordination/unitCode :chemical-plant-ops-coordination/unitName :chemical-plant-ops-coordination/operationalStatus :chemical-plant-ops-coordination/lastTelemetryTimestamp :chemical-plant-ops-coordination/isMonitored])
+    (:invariant "The governor must gate all actor actions and reject any operation that exceeds defined safety or operational boundaries.")
+    (:meaning "Governor"))
+
+  (class :chemical-plant-ops-coordination/TelemetryReading
+    (:extends [:kotoba/Resource])
+    (:implements [:chemical-plant-ops-coordination/DomainGovernedArtifact])
+    (:primary-key :chemical-plant-ops-coordination/entityId)
+    (:required [:chemical-plant-ops-coordination/entityId :chemical-plant-ops-coordination/sensorId :chemical-plant-ops-coordination/measuredValue :chemical-plant-ops-coordination/unitOfMeasure :chemical-plant-ops-coordination/capturedAt :chemical-plant-ops-coordination/isAnomalous])
+    (:invariant "Every telemetry reading and operator action must be recorded in an append-only ledger with immutable timestamps.")
+    (:meaning "Audit Ledger"))
+
+  (class :chemical-plant-ops-coordination/MaintenanceSchedule
+    (:extends [:kotoba/Resource])
+    (:implements [:chemical-plant-ops-coordination/DomainGovernedArtifact])
+    (:primary-key :chemical-plant-ops-coordination/entityId)
+    (:required [:chemical-plant-ops-coordination/entityId :chemical-plant-ops-coordination/taskDescription :chemical-plant-ops-coordination/scheduledDate :chemical-plant-ops-coordination/completedDate :chemical-plant-ops-coordination/priority :chemical-plant-ops-coordination/isCompleted])
+    (:invariant "An anomaly flag must be raised whenever a telemetry reading falls outside the acceptable operating envelope defined by the governor policy.")
+    (:meaning "Sensor Monitor"))
+
+  (class :chemical-plant-ops-coordination/AnomalyFlag
+    (:extends [:kotoba/Resource])
+    (:implements [:chemical-plant-ops-coordination/DomainGovernedArtifact])
+    (:primary-key :chemical-plant-ops-coordination/entityId)
+    (:required [:chemical-plant-ops-coordination/entityId :chemical-plant-ops-coordination/flagReason :chemical-plant-ops-coordination/severityLevel :chemical-plant-ops-coordination/raisedAt :chemical-plant-ops-coordination/isAcknowledged])
+    (:invariant "Maintenance tasks must be scheduled before the scheduledDate and cannot be marked complete before their scheduled start time.")
+    (:meaning "Task Coordinator"))
+
+  (class :chemical-plant-ops-coordination/GovernorPolicy
+    (:extends [:kotoba/Resource])
+    (:implements [:chemical-plant-ops-coordination/DomainGovernedArtifact])
+    (:primary-key :chemical-plant-ops-coordination/entityId)
+    (:required [:chemical-plant-ops-coordination/entityId :chemical-plant-ops-coordination/policyName :chemical-plant-ops-coordination/policyCategory :chemical-plant-ops-coordination/isActive :chemical-plant-ops-coordination/enforcedSince])
+    (:invariant "Each operator action must be attributable to a verified identity; anonymous actions are rejected by the governor.")
+    (:meaning "Identity Provider"))
+
+  (class :chemical-plant-ops-coordination/OperatorLog
+    (:extends [:kotoba/Resource])
+    (:implements [:chemical-plant-ops-coordination/DomainGovernedArtifact])
+    (:primary-key :chemical-plant-ops-coordination/entityId)
+    (:required [:chemical-plant-ops-coordination/entityId :chemical-plant-ops-coordination/actionDescription :chemical-plant-ops-coordination/actorIdentity :chemical-plant-ops-coordination/loggedAt :chemical-plant-ops-coordination/isVerified])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An immutable audit log entry recording actions taken by the coordination system or a plant operator."))
+
+  (relation :chemical-plant-ops-coordination/unitHasTelemetry
+    (:from :chemical-plant-ops-coordination/ProcessUnit)
+    (:to :chemical-plant-ops-coordination/TelemetryReading)
+    (:foreign-key :chemical-plant-ops-coordination/entityId))
+
+  (relation :chemical-plant-ops-coordination/unitHasMaintenance
+    (:from :chemical-plant-ops-coordination/ProcessUnit)
+    (:to :chemical-plant-ops-coordination/MaintenanceSchedule)
+    (:foreign-key :chemical-plant-ops-coordination/entityId))
+
+  (relation :chemical-plant-ops-coordination/telemetryTriggeredAnomaly
+    (:from :chemical-plant-ops-coordination/TelemetryReading)
+    (:to :chemical-plant-ops-coordination/AnomalyFlag)
+    (:foreign-key :chemical-plant-ops-coordination/entityId))
+
+  (relation :chemical-plant-ops-coordination/governorEnforcesPolicy
+    (:from :chemical-plant-ops-coordination/GovernorPolicy)
+    (:to :chemical-plant-ops-coordination/OperatorLog)
+    (:foreign-key :chemical-plant-ops-coordination/entityId))
+
+  (relation :chemical-plant-ops-coordination/anomalyRecordedInLog
+    (:from :chemical-plant-ops-coordination/AnomalyFlag)
+    (:to :chemical-plant-ops-coordination/OperatorLog)
+    (:foreign-key :chemical-plant-ops-coordination/entityId))
+
+  (action :chemical-plant-ops-coordination/flag-anomalous-reading
+    (:target :chemical-plant-ops-coordination/AnomalyFlag)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates an anomaly flag when a telemetry reading deviates from expected operating parameters, subject to governor policy gating."))
+
+  (action :chemical-plant-ops-coordination/schedule-maintenance
+    (:target :chemical-plant-ops-coordination/MaintenanceSchedule)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a new maintenance schedule entry for a process unit with a specified date and priority."))
+
+  (action :chemical-plant-ops-coordination/acknowledge-anomaly
+    (:target :chemical-plant-ops-coordination/AnomalyFlag)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Marks an anomaly flag as acknowledged by a plant operator, recording the acknowledgment in the audit log."))
+
+  (action :chemical-plant-ops-coordination/complete-maintenance-task
+    (:target :chemical-plant-ops-coordination/MaintenanceSchedule)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Marks a maintenance schedule entry as completed and records the completion timestamp."))
+
+  (action :chemical-plant-ops-coordination/activate-governor-policy
+    (:target :chemical-plant-ops-coordination/GovernorPolicy)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Activates a governor policy to enforce operational or safety constraints on the coordination system."))
+
+  (action :chemical-plant-ops-coordination/record-operator-action
+    (:target :chemical-plant-ops-coordination/OperatorLog)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends an immutable audit log entry recording an action taken by a plant operator or the automated coordination system."))
+
+)
